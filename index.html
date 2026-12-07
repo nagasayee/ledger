@@ -926,7 +926,8 @@ const say=t=>{S.progMsg=t;const p=$('#prog');if(p)p.textContent=t};
 
 /* ---------- WHICH CARD (data from your private cards.json) ---------- */
 const wn=s=>String(s).toLowerCase().replace(/[’'.\-]/g,'').replace(/\s+/g,' ').trim();
-const WIDX=()=>S.wIdx||(S.wIdx=(S.cards?S.cards.merchants:[]).map(([n,k,a])=>({n,k,h:wn(n+' '+(a||''))})).filter(x=>S.cards.cats[x.k]));
+const myStores=()=>(S.meta.myStores||[]).filter(x=>x&&x.n&&S.cards&&S.cards.cats[x.k]);
+const WIDX=()=>{if(!S.cards)return[];const mine=myStores(),own=new Set(mine.map(x=>wn(x.n)));return[...mine.map(x=>({n:x.n,k:x.k,h:wn(x.n),mine:true})),...S.cards.merchants.filter(([n,k])=>S.cards.cats[k]&&!own.has(wn(n))).map(([n,k,a])=>({n,k,h:wn(n+' '+(a||''))}))]};
 const wcSet=()=>S.meta.cardPick||{};
 function wcDecide(k){const G=S.cards,c=G.cats[k],s=wcSet();let card=c.c,r=c.r,note=c.note||'',alt='',warn=!!c.warn;
  const hit=w=>(!w.field||c[w.field])&&(!w.card||card===w.card)&&(!w.notCat||k!==w.notCat);
@@ -936,22 +937,29 @@ function wcDecide(k){const G=S.cards,c=G.cats[k],s=wcSet();let card=c.c,r=c.r,no
 function wcFind(q){const n=wn(q);if(!n)return[];return WIDX().filter(x=>x.h.includes(n)||n.includes(wn(x.n))).sort((a,b)=>((wn(a.n).startsWith(n)?0:1)-(wn(b.n).startsWith(n)?0:1))||(a.n.length-b.n.length)).slice(0,6)}
 const wcGrad=c=>/^linear-gradient\([#0-9a-z,.%\s()]+\)$/i.test(c.g||'')?c.g:col(c.d);
 function wcFace(card,r,sub){const c=S.cards.cards[card];return `<div class="wcface pop" style="background:${wcGrad(c)}"><div class="chp"></div><div><div class="rt">${esc(r)}</div><div class="sub">${esc(sub||'')}</div></div><div class="nm">${esc(c.n)}</div></div>`}
-function wcResult(name,k){if(!S.cards.cats[k])return '';const d=wcDecide(k);return wcFace(d.card,d.r,'')+`<div class="wcwhy"><h2>${esc(name)}</h2><p class="mute">${esc(S.cards.cats[k].t)}</p>${d.note?`<p class="${d.warn?'warn':''}">${esc(d.note)}</p>`:''}${d.alt?`<p class="mute" style="font-size:14px">${esc(d.alt)}</p>`:''}</div>`}
+function wcResult(name,k,o={}){if(!S.cards.cats[k])return '';const d=wcDecide(k);const mine=o.mine||myStores().some(x=>wn(x.n)===wn(name));return wcFace(d.card,d.r,'')+`<div class="wcwhy"><h2>${esc(name)}</h2><p class="mute">${esc(S.cards.cats[k].t)}${mine?' · one of your stores':''}</p>${o.save?`<div class="btns" style="margin:4px 0 8px"><button class="btn pri sm" data-wcsave="${esc(k)}">Remember ${esc(name)}</button><button class="btn sm" data-wcback>Pick another type</button></div>`:''}${mine&&!o.save?`<div class="btns" style="margin:4px 0 8px"><button class="btn sm" data-wcfix="${esc(name)}">Change type</button></div>`:''}${d.note?`<p class="${d.warn?'warn':''}">${esc(d.note)}</p>`:''}${d.alt?`<p class="mute" style="font-size:14px">${esc(d.alt)}</p>`:''}</div>`}
 function wcUnknown(q){const ks=(S.cards.unknownCats||Object.keys(S.cards.cats)).filter(k=>S.cards.cats[k]);return `<div class="wcface pop" style="background:linear-gradient(135deg,#40606c,#1d333b)"><div class="chp"></div><div class="rt">?</div><div class="nm">Not on your list yet</div></div><div class="wcwhy"><h2>${esc(q)}</h2><p class="mute">What kind of place is it?</p><div class="chips">${ks.map(k=>`<button class="chip" data-wck="${esc(k)}">${esc(S.cards.cats[k].t)}</button>`).join('')}</div></div>`}
 function wcPaint(){const q=S.wcq||'';const hits=wcFind(q);const sg=$('#wcs'),rs=$('#wcr');if(!sg||!rs)return;const I=WIDX();
  sg.innerHTML=q.trim()?hits.map(h=>`<button class="chip" data-wci="${I.indexOf(h)}">${esc(h.n)}</button>`).join(''):(S.cards.starters||[]).map(n=>I.findIndex(x=>x.n===n)).filter(i=>i>=0).map(i=>`<button class="chip" data-wci="${i}">${esc(I[i].n)}</button>`).join('');
  const dp=S.wcpick||S.cards.defaultPick||(I[0]&&{n:I[0].n,k:I[0].k});
  rs.innerHTML=!q.trim()?(dp?wcResult(dp.n,dp.k):''):hits.length?wcResult(hits[0].n,hits[0].k):wcUnknown(q.trim())}
+function wcRemember(name,k){name=name.trim().slice(0,60);if(!name)return;const key=wn(name);S.meta.myStores=[...(S.meta.myStores||[]).filter(x=>wn(x.n)!==key),{n:name,k}].sort((a,b)=>a.n.localeCompare(b.n));saveMeta();toast(`${name} saved as ${S.cards.cats[k].t}`)}
 function vCards(){const G=S.cards;if(!G)return head('Which card here?')+'<div class="card"><p class="mute" style="margin:0">No card guide on this device. Add cards.json to your data repo and sync, or load it in Manage.</p></div>';
  const s=wcSet();const tg=x=>`<button class="sw" data-wct="${esc(x.id)}" role="switch" aria-checked="${!!s[x.id]}"><span class="tr" aria-hidden="true"></span><span><b>${esc(x.t)}</b><br><small>${esc(x.d||'')}</small></span></button>`;
  return head(esc(G.title||'Which card here?'))+`<div class="card"><div class="wcsearch"><input id="wcq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(G.placeholder||'Type a store or app')}" aria-label="Store or app" value="${esc(S.wcq||'')}"></div><div class="wcsg" id="wcs"></div><div class="wcres" id="wcr"></div></div>
  <div class="grid two"><div class="card"><h2>All categories</h2><div class="scroll"><table class="wctbl"><thead><tr><th>What you buy</th><th>Card</th><th>Rate</th></tr></thead><tbody>${Object.keys(G.cats).map(k=>{const d=wcDecide(k),c=G.cards[d.card];return `<tr><td>${esc(G.cats[k].t)}<small>${esc(G.cats[k].ex||'')}</small></td><td><span class="wcdot" style="background:${col(c.d)}"></span>${esc(c.n)}</td><td><b>${esc(d.r)}</b></td></tr>`}).join('')}</tbody></table></div></div>
- ${(G.toggles||[]).length||G.foot?`<div class="card"><h2>This year so far</h2>${(G.toggles||[]).map(tg).join('')}${G.foot?`<p class="mute" style="font-size:14px;margin-bottom:0">${esc(G.foot)}</p>`:''}</div>`:''}</div>`}
+ <div style="display:grid;gap:14px;align-content:start">${(G.toggles||[]).length||G.foot?`<div class="card"><h2>This year so far</h2>${(G.toggles||[]).map(tg).join('')}${G.foot?`<p class="mute" style="font-size:14px;margin-bottom:0">${esc(G.foot)}</p>`:''}</div>`:''}
+ <div class="card"><h2>Your stores</h2>${myStores().length?`<div class="list">${myStores().map(x=>`<div class="li"><span>${esc(x.n)} <small>${esc(G.cats[x.k].t)}</small></span><button class="btn sm" data-wcdel="${esc(x.n)}">Remove</button></div>`).join('')}</div>`:'<p class="mute" style="margin:0">Search a store that isn’t listed, pick its type and tap Remember. It syncs to your other devices.</p>'}</div></div></div>`}
 function afterCards(){const q=$('#wcq');if(!q)return;wcPaint();
- q.addEventListener('input',()=>{S.wcq=q.value;S.wcpick=null;wcPaint()});
+ q.addEventListener('input',()=>{S.wcq=q.value;S.wcpick=null;S.wcfix='';wcPaint()});
  q.addEventListener('keydown',e=>{if(e.key==='Enter'){const b=$('#wcs [data-wci]');if(b&&S.wcq)b.click();q.blur()}});
- $('#wcs').addEventListener('click',e=>{const b=e.target.closest('[data-wci]');if(!b)return;const h=WIDX()[+b.dataset.wci];if(!h)return;S.wcpick=h;S.wcq='';q.value='';wcPaint()});
- $('#wcr').addEventListener('click',e=>{const b=e.target.closest('[data-wck]');if(!b)return;const name=(S.wcq||'').trim()||'This place';$('#wcr').innerHTML=wcResult(name,b.dataset.wck)});
+ $('#wcs').addEventListener('click',e=>{const b=e.target.closest('[data-wci]');if(!b)return;const h=WIDX()[+b.dataset.wci];if(!h)return;S.wcpick=h;S.wcq='';S.wcfix='';q.value='';wcPaint()});
+ $('#main').querySelectorAll('[data-wcdel]').forEach(b=>b.onclick=()=>{const n=b.dataset.wcdel;S.meta.myStores=(S.meta.myStores||[]).filter(x=>x.n!==n);if(S.wcpick&&S.wcpick.n===n)S.wcpick=null;saveMeta();toast(`${n} removed`)});
+ $('#wcr').addEventListener('click',e=>{const name=()=>((S.wcfix||'')||(S.wcq||'').trim()).slice(0,60);
+  const b=e.target.closest('[data-wck]');if(b){const n=name()||'This place';$('#wcr').innerHTML=wcResult(n,b.dataset.wck,{save:n!=='This place'});return}
+  const sv=e.target.closest('[data-wcsave]');if(sv){const n=name(),k=sv.dataset.wcsave;wcRemember(n,k);S.wcq='';S.wcfix='';S.wcpick={n,k};return}
+  if(e.target.closest('[data-wcback]')){$('#wcr').innerHTML=wcUnknown(name());return}
+  const fx=e.target.closest('[data-wcfix]');if(fx){S.wcfix=fx.dataset.wcfix;$('#wcr').innerHTML=wcUnknown(S.wcfix)}});
  $('#main').querySelectorAll('[data-wct]').forEach(b=>b.onclick=()=>{const s={...wcSet()};s[b.dataset.wct]=!s[b.dataset.wct];S.meta.cardPick=s;saveMeta()})}
 
 /* ---------- render & events ---------- */
